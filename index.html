@@ -526,6 +526,18 @@ dialog::backdrop{background:#07101b80}
 .top-login-pill{display:inline-flex;align-items:center;gap:5px;background:var(--surface-hover);color:var(--text);border:1px solid var(--line);padding:6px 12px;border-radius:20px;font-size:0.8125rem;font-weight:600;cursor:pointer;transition:.15s}
 .top-login-pill:hover{background:var(--blue);color:#fff;border-color:var(--blue)}
 
+
+/* Full-width Memo Workspace & Clean Title List */
+.body-grid.notes-mode{grid-template-columns:minmax(0,1fr)!important}
+.body-grid.notes-mode .right-panel{display:none!important}
+.notes-container{display:grid;grid-template-columns:300px minmax(0,1fr);gap:18px;min-height:calc(100vh - 240px)}
+@media(max-width:900px){.notes-container{grid-template-columns:1fr;min-height:auto}}
+.note-item-card{background:var(--surface);border:1px solid var(--line);border-radius:10px;padding:12px 14px;cursor:pointer;transition:.15s;text-align:left;display:flex;flex-direction:column;gap:4px}
+.note-item-card:hover{border-color:var(--blue);background:var(--surface-hover)}
+.note-item-card.active{border-color:var(--blue);background:var(--blue-soft);box-shadow:0 0 0 1.5px var(--blue)}
+.note-card-title{font-weight:600;font-size:.9375rem;color:var(--text);display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
+.note-card-meta{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted)}
+
 </style>
 </head>
 <body>
@@ -1201,7 +1213,7 @@ function renderSidebar(){
  <div class="smart-grid">${smart.map(([id,label,icon,color])=>`<button class="smart ${ui.mode==='list'&&ui.nav===id?'active':''}" data-action="nav" data-nav="${id}"><div class="smart-top"><span class="smart-icon ${color}">${ico(icon)}</span><strong>${c[id]}</strong></div><span class="label">${label}</span></button>`).join('')}</div>
  <div class="nav-section"><div class="section-caption">빠르게 모아보기</div>
  ${[['flagged','중요한 업무','flag'],['projects','단계별 업무','steps'],['repeat','반복 업무','repeat'],['inbox','날짜 없음','inbox']].map(([id,label,icon])=>`<button class="navbtn ${ui.mode==='list'&&ui.nav===id?'active':''}" data-action="nav" data-nav="${id}">${ico(icon)}<span>${label}</span><span class="navcount">${c[id]}</span></button>`).join('')}
-<button class="navbtn ${ui.mode==='notes'?'active':''}" data-action="mode" data-mode="notes">${ico('edit')}<span>업무 노트 · 회의록</span><span class="navcount">${(data.notes||[]).length}</span></button></div>
+<button class="navbtn ${ui.mode==='notes'?'active':''}" data-action="mode" data-mode="notes">${ico('edit')}<span>메모</span><span class="navcount">${(data.notes||[]).length}</span></button></div>
  <div class="nav-section"><div class="section-caption">업무 분류<button class="iconbtn" data-action="new-list" aria-label="업무 분류 추가">${ico('plus','icon-sm')}</button></div>
  ${data.lists.map(l=>{const n=representative(pool().filter(o=>!o.done&&o.t.listId===l.id)).length;return `<button class="navbtn ${ui.mode==='list'&&ui.nav==='list:'+l.id?'active':''}" data-action="nav" data-nav="list:${h(l.id)}"><span class="dot listdot" style="--dot:${l.color}"></span><span>${h(l.name)}</span><span class="navcount">${n}</span></button>`}).join('')}
  </div><div class="sidebar-bottom">${storageBoxHTML()}<div class="bottom-actions"><button data-action="settings">${ico('settings','icon-sm')}설정 · 백업</button><button data-action="help">${ico('help','icon-sm')}사용 안내</button></div><p class="brand-version">VERSION 02 · 개인용 업무 공간</p></div>`;
@@ -1231,7 +1243,7 @@ function renderTopbar(){
  }
  const old=$('#searchInput'),focus=old&&document.activeElement===old,start=old?.selectionStart;
  $('#topbar').innerHTML=`<button class="iconbtn menu-mobile" data-action="open-menu" aria-label="메뉴 열기">${ico('menu')}</button>
- <div class="mode-switch" aria-label="화면 전환"><button class="${ui.mode==='list'?'active':''}" data-action="mode" data-mode="list" aria-pressed="${ui.mode==='list'}">${ico('list','icon-sm')}업무 목록</button><button class="${ui.mode==='calendar'?'active':''}" data-action="mode" data-mode="calendar" aria-pressed="${ui.mode==='calendar'}">${ico('calendar','icon-sm')}업무 캘린더</button><button class="${ui.mode==='notes'?'active':''}" data-action="mode" data-mode="notes" aria-pressed="${ui.mode==='notes'}">${ico('edit','icon-sm')}업무 노트</button></div>
+ <div class="mode-switch" aria-label="화면 전환"><button class="${ui.mode==='list'?'active':''}" data-action="mode" data-mode="list" aria-pressed="${ui.mode==='list'}">${ico('list','icon-sm')}업무 목록</button><button class="${ui.mode==='calendar'?'active':''}" data-action="mode" data-mode="calendar" aria-pressed="${ui.mode==='calendar'}">${ico('calendar','icon-sm')}업무 캘린더</button><button class="${ui.mode==='notes'?'active':''}" data-action="mode" data-mode="notes" aria-pressed="${ui.mode==='notes'}">${ico('edit','icon-sm')}메모</button></div>
  <div class="top-search">${ico('search')}<input id="searchInput" type="search" placeholder="업무 · 메모 검색" aria-label="업무 검색" value="${h(ui.search)}" autocomplete="off"><kbd>/</kbd></div>
  <div class="top-actions">
   ${topAuthHTML()}
@@ -1239,7 +1251,7 @@ function renderTopbar(){
   <button class="iconbtn theme-toggle" data-action="theme-toggle" aria-label="테마 전환">${ico('moon')}</button>
   <button class="secondary mini-launch" data-action="open-widget" title="미니창 열기" aria-label="미니창 열기">${ico('window')}<span>미니창</span></button>
 </div>
- <button class="primary" data-action="new-task" aria-label="업무 추가">${ico('plus','icon-sm')}<span>업무 추가</span></button>`;
+ <button class="primary" data-action="${ui.mode==='notes'?'new-note':'new-task'}" aria-label="${ui.mode==='notes'?'새 메모':'업무 추가'}">${ico('plus','icon-sm')}<span>${ui.mode==='notes'?'새 메모':'업무 추가'}</span></button>`;
  applyAppearance();
  if(focus){$('#searchInput').focus();try{$('#searchInput').setSelectionRange(start,start)}catch(e){}}
 }
@@ -1460,19 +1472,23 @@ let activeNoteId = null;
 
 function notesViewHTML(){
  if(!data.notes) data.notes = [];
- const notes = data.notes.slice().sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0) || (b.updatedAt||'').localeCompare(a.updatedAt||''));
+ const q = (ui.search||'').trim().toLowerCase();
+ let notes = data.notes.slice().sort((a,b)=>(b.pinned?1:0)-(a.pinned?1:0) || (b.updatedAt||'').localeCompare(a.updatedAt||''));
+ if(q){
+  notes = notes.filter(n => (n.title||'').toLowerCase().includes(q) || (n.content||'').toLowerCase().includes(q));
+ }
  if(!activeNoteId && notes.length) activeNoteId = notes[0].id;
- const currentNote = notes.find(n=>n.id===activeNoteId) || notes[0];
+ const currentNote = notes.find(n=>n.id===activeNoteId) || notes[0] || null;
+ if(currentNote) activeNoteId = currentNote.id;
 
  let listHTML = '';
  for(const n of notes){
   const l = listOf(n.listId);
   const isAct = currentNote && currentNote.id === n.id;
-  listHTML += `<div class="note-item-card ${isAct?'active':''}" data-action="select-note" data-id="${h(n.id)}" tabindex="0" role="button">
-   <div class="note-card-title">${n.pinned?'<span class="note-pin-badge">📌</span>':''}${h(n.title||'제목 없음')}</div>
+  listHTML += `<button type="button" class="note-item-card ${isAct?'active':''}" data-action="select-note" data-id="${h(n.id)}">
+   <div class="note-card-title">${n.pinned?'<span class="note-pin-badge">📌</span>':''}<span>${h(n.title||'제목 없음')}</span></div>
    <div class="note-card-meta"><span class="dot" style="--dot:${l.color}"></span><span>${h(l.name)}</span> · <span>${(n.updatedAt||'').slice(0,10)}</span></div>
-   <div class="note-card-snippet">${h((n.content||'').replace(/[#*>\[\]]/g,'').trim().slice(0,80))}</div>
-  </div>`;
+  </button>`;
  }
 
  let detailPane = '';
@@ -1500,20 +1516,21 @@ function notesViewHTML(){
  } else {
   detailPane = `<div class="empty" style="padding:60px 20px">
    ${ico('edit')}
-   <strong>작성된 업무 노트가 없습니다.</strong>
-   <p>회의록, 지침, 업무 아이디어를 노션처럼 깔끔하게 정리해 보세요.</p>
-   <button class="primary" data-action="new-note" style="margin-top:12px">${ico('plus','icon-sm')}새 노트 작성하기</button>
+   <strong>${q?'검색된 메모가 없습니다.':'작성된 메모가 없습니다.'}</strong>
+   <p>${q?'다른 검색어를 입력하거나 검색을 해제해 보세요.':'자유롭게 메모를 기록하고 제목을 클릭해 언제든 내용을 확인할 수 있습니다.'}</p>
+   ${q?'<button class="secondary" data-action="clear-search" style="margin-top:12px">검색 해제</button>':`<button class="primary" data-action="new-note" style="margin-top:12px">${ico('plus','icon-sm')}새 메모 작성하기</button>`}
   </div>`;
  }
 
- return `<div class="notes-container">
+ return `${q?`<div class="search-summary">‘${h(ui.search)}’ 메모 검색 결과 · ${notes.length}건 <button class="ghost" data-action="clear-search">검색 해제</button></div>`:''}
+ <div class="notes-container">
   <aside class="notes-sidebar-card">
    <div style="display:flex;justify-content:space-between;align-items:center">
-    <strong>${ico('edit')}업무 노트 (${notes.length}건)</strong>
-    <button class="primary" data-action="new-note" style="padding:6px 10px;font-size:0.8125rem">${ico('plus','icon-sm')}새 노트</button>
+    <strong>${ico('edit')}메모 목록 (${notes.length})</strong>
+    <button class="primary" data-action="new-note" style="padding:6px 10px;font-size:0.8125rem">${ico('plus','icon-sm')}새 메모</button>
    </div>
    <div class="notes-list">
-    ${listHTML || '<div style="color:var(--muted);font-size:0.8125rem;text-align:center;padding:20px 0">노트가 없습니다.</div>'}
+    ${listHTML || '<div style="color:var(--muted);font-size:0.8125rem;text-align:center;padding:24px 0">등록된 메모가 없습니다.</div>'}
    </div>
   </aside>
   ${detailPane}
@@ -1523,21 +1540,21 @@ function notesViewHTML(){
 function noteEditorOpen(id=null){
  const n = id ? noteOf(id) : null;
  const title = n ? n.title : '';
- const content = n ? n.content : '# 📌 회의록 · 업무 지침\n\n> [개요] 주요 협의 내용 및 결정사항을 기록하세요.\n\n## 1. 안건 및 협의사항\n- 안건 내용 작성\n\n## 2. 향후 조치사항 (Action Items)\n- [ ] 추진할 업무 1\n- [ ] 검토할 자료 2';
+ const content = n ? n.content : '';
  const listId = n ? n.listId : data.lists[0].id;
  
- $('#editorTitle').textContent = id ? '노트 수정' : '새 업무 노트 작성';
- $('#saveButton').textContent = id ? '변경사항 저장' : '노트 저장';
+ $('#editorTitle').textContent = id ? '메모 수정' : '새 메모 작성';
+ $('#saveButton').textContent = id ? '변경사항 저장' : '메모 저장';
  editContext = { kind: 'note', id, baseSnapshot: n ? JSON.stringify(n) : null };
 
  $('#editorBody').innerHTML = `
  <div class="form-error hidden" id="formError" role="alert"></div>
- <div class="field"><label for="fNoteTitle">노트 제목 <span style="color:var(--muted)">*</span></label><input id="fNoteTitle" maxlength="200" required value="${h(title)}" placeholder="예: [회의록] 11/25 현장 점검 협의" autocomplete="off"></div>
- <div class="field"><label for="fNoteList">업무 분류</label><select id="fNoteList">${data.lists.map(l=>`<option value="${h(l.id)}" ${l.id===listId?'selected':''}>${h(l.name)}</option>`).join('')}</select></div>
+ <div class="field"><label for="fNoteTitle">제목 <span style="color:var(--muted)">*</span></label><input id="fNoteTitle" maxlength="200" required value="${h(title)}" placeholder="메모 제목을 입력하세요" autocomplete="off"></div>
+ <div class="field"><label for="fNoteList">분류</label><select id="fNoteList">${data.lists.map(l=>`<option value="${h(l.id)}" ${l.id===listId?'selected':''}>${h(l.name)}</option>`).join('')}</select></div>
  <div class="field" style="margin-top:14px">
-  <label for="fNoteContent">노트 본문 (노션 스타일 마크다운 서식 지원)</label>
+  <label for="fNoteContent">내용</label>
   ${notionToolbarHTML('fNoteContent')}
-  <textarea id="fNoteContent" class="notion-textarea" maxlength="30000" placeholder="자유롭게 회의록이나 지침을 작성하세요.">${h(content)}</textarea>
+  <textarea id="fNoteContent" class="notion-textarea" maxlength="30000" placeholder="자유롭게 내용을 기록하세요.">${h(content)}</textarea>
  </div>
  `;
  $('#editor').showModal();
@@ -1545,9 +1562,17 @@ function noteEditorOpen(id=null){
 }
 
 function renderCenter(){
-
-
+ const bodyGrid = document.querySelector('.body-grid');
+ if(bodyGrid) bodyGrid.classList.toggle('notes-mode', !ui.widget && ui.mode==='notes');
  if(ui.widget){$('#center').innerHTML=widgetCenterHTML();return}
+ if(ui.mode==='notes'){
+  document.title='메모 · 업무노트';
+  const day=todayKey();
+  let html=`<div class="eyebrow">${day.replaceAll('-','.')} &nbsp; ${WD[dayOf(day)]}요일</div><div class="hero"><div><h2>메모</h2><p>자유롭게 기록하고 제목을 클릭해 내용을 확인하세요.</p></div><div class="hero-icon">${ico('edit')}</div></div>`;
+  html += notesViewHTML();
+  $('#center').innerHTML=html;
+  return;
+ }
  const [title,desc,icon]=titleOf(),day=todayKey();document.title=title+' · 업무노트';
  let html=`<div class="eyebrow">${day.replaceAll('-','.')} &nbsp; ${WD[dayOf(day)]}요일</div><div class="hero"><div><h2>${h(title)}</h2><p>${h(desc)}</p></div><div class="hero-icon ${ui.mode==='calendar'?'calendar-hero':''}">${ico(icon)}</div></div>`;
  if(ui.mode==='list'&&ui.nav==='today'){html+=statsHTML();html+=todayEventsSectionHTML();}
@@ -1747,8 +1772,9 @@ async function submitEditor(e){
   }
   $('#editor').close();
   save();
+  renderSidebar();
   renderCenter();
-  toast('업무 노트가 저장되었습니다.');
+  toast('메모가 저장되었습니다.');
   return;
  }
 if(!editContext)return;
@@ -1920,8 +1946,8 @@ async function action(el,e){
  case 'new-note': noteEditorOpen(); break;
  case 'edit-note': noteEditorOpen(id); break;
  case 'select-note': activeNoteId = id; renderCenter(); break;
- case 'pin-note': { const n = noteOf(id); if(n){ n.pinned = !n.pinned; save(); renderCenter(); toast(n.pinned?'노트를 상단에 고정했습니다.':'노트 고정을 해제했습니다.'); } break; }
- case 'delete-note': { if(await confirmAction('노트를 삭제할까요?', '작성한 노트 내용이 삭제됩니다.', '삭제')){ data.notes = (data.notes||[]).filter(n=>n.id!==id); if(activeNoteId===id) activeNoteId=data.notes[0]?.id||null; save(); renderCenter(); toast('노트를 삭제했습니다.'); } break; }
+ case 'pin-note': { const n = noteOf(id); if(n){ n.pinned = !n.pinned; save(); renderCenter(); toast(n.pinned?'메모를 상단에 고정했습니다.':'메모 고정을 해제했습니다.'); } break; }
+ case 'delete-note': { if(await confirmAction('노트를 삭제할까요?', '작성한 노트 내용이 삭제됩니다.', '삭제')){ data.notes = (data.notes||[]).filter(n=>n.id!==id); if(activeNoteId===id) activeNoteId=data.notes[0]?.id||null; save(); renderSidebar(); renderCenter(); toast('메모를 삭제했습니다.'); } break; }
  case 'toggle-notion-check': { toggleNotionCheck(el.dataset.itemId, el.dataset.itemType, parseInt(el.dataset.line, 10)); break; }
  case 'notion-tool': { const target = el.closest('.notion-toolbar').dataset.target; applyNotionTool(el.dataset.tool, target); break; }
 
@@ -2202,7 +2228,7 @@ if (fbAuth) {
           const r = doc.data();
           if (r && r.payload) {
             const remoteData = validateData(JSON.parse(r.payload));
-            const localIsEmpty = (!data.tasks.length && !data.events.length);
+            const localIsEmpty = (!data.tasks.length && !data.events.length && !(data.notes && data.notes.length));
             if (localIsEmpty || !data.updatedAt || (remoteData.updatedAt && remoteData.updatedAt >= data.updatedAt)) {
               data = remoteData;
               save(false);
