@@ -538,6 +538,26 @@ dialog::backdrop{background:#07101b80}
 .note-card-title{font-weight:600;font-size:.9375rem;color:var(--text);display:flex;align-items:center;gap:6px;overflow:hidden;text-overflow:ellipsis;white-space:nowrap}
 .note-card-meta{display:flex;align-items:center;gap:6px;font-size:.75rem;color:var(--muted)}
 
+
+/* Step Reordering (Drag & Up/Down) */
+.form-step{grid-template-columns:20px 22px minmax(100px,1fr) 148px auto!important;gap:6px!important;padding:4px 6px;border-radius:9px;border:1px solid transparent;transition:background .12s,border-color .12s}
+.form-step.step-dragging{opacity:.45;background:var(--surface-hover)}
+.form-step.step-dragover{border-color:var(--blue);background:var(--blue-soft)}
+.step-drag-handle{display:inline-grid;place-items:center;color:var(--muted);cursor:grab;user-select:none;font-size:.95rem;line-height:1;height:32px;border-radius:6px}
+.step-drag-handle:hover{color:var(--text);background:var(--surface-hover)}
+.step-drag-handle:active{cursor:grabbing}
+.step-row-actions{display:inline-flex;align-items:center;gap:2px}
+.step-row-actions .iconbtn{width:28px;height:32px;font-size:.75rem}
+.step-row-actions .iconbtn:disabled{opacity:.3;cursor:not-allowed}
+@media(max-width:720px){
+ .form-step{grid-template-columns:22px minmax(0,1fr) auto!important;gap:6px!important;padding:6px 4px}
+ .form-step .step-drag-handle{display:none}
+ .form-step .stepidx{grid-column:1;grid-row:1}
+ .form-step .step-title-input{grid-column:2;grid-row:1}
+ .form-step .step-row-actions{grid-column:3;grid-row:1}
+ .form-step .step-date-input{grid-column:2 / span 2;grid-row:2}
+}
+
 </style>
 </head>
 <body>
@@ -1718,15 +1738,42 @@ function editorOpen(kind='task',id=null,date=null,newDate=null){
  updateEditorType(type);
  updateRepeatFields();
  if(type==='steps'&&!obj?.steps?.length)addFormStep();
+ reindexFormSteps();
  $('#editor').showModal();$('#fTitle').focus();
 }
 function stepInputHTML(s,i){
- return `<div class="form-step" data-stepid="${h(s.id||uid())}"><span class="stepidx">${i+1}</span><input class="step-title-input" aria-label="${i+1}번째 단계 제목" maxlength="200" value="${h(s.title||'')}" placeholder="단계에서 할 일"><input class="step-date-input" aria-label="${i+1}번째 단계 날짜" type="date" min="2000-01-01" max="2100-12-31" value="${h(s.due||'')}"><button type="button" class="iconbtn" data-action="form-remove-step" aria-label="단계 삭제">${ico('x','icon-sm')}</button></div>`;
+ return `<div class="form-step" data-stepid="${h(s.id||uid())}" draggable="true"><span class="step-drag-handle" title="끌어서 순서 변경" aria-hidden="true">⋮⋮</span><span class="stepidx">${i+1}</span><input class="step-title-input" aria-label="${i+1}번째 단계 제목" maxlength="200" value="${h(s.title||'')}" placeholder="단계에서 할 일"><input class="step-date-input" aria-label="${i+1}번째 단계 날짜" type="date" min="2000-01-01" max="2100-12-31" value="${h(s.due||'')}"><div class="step-row-actions"><button type="button" class="iconbtn" data-action="form-step-up" title="위로 이동" aria-label="단계 위로 이동">▲</button><button type="button" class="iconbtn" data-action="form-step-down" title="아래로 이동" aria-label="단계 아래로 이동">▼</button><button type="button" class="iconbtn" data-action="form-remove-step" title="삭제" aria-label="단계 삭제">${ico('x','icon-sm')}</button></div></div>`;
+}
+function reindexFormSteps(){
+ const rows = [...document.querySelectorAll('#formSteps .form-step')];
+ rows.forEach((row, i) => {
+  const idxEl = row.querySelector('.stepidx');
+  if(idxEl) idxEl.textContent = i + 1;
+  const tIn = row.querySelector('.step-title-input');
+  if(tIn) tIn.setAttribute('aria-label', `${i+1}번째 단계 제목`);
+  const dIn = row.querySelector('.step-date-input');
+  if(dIn) dIn.setAttribute('aria-label', `${i+1}번째 단계 날짜`);
+  const upBtn = row.querySelector('[data-action="form-step-up"]');
+  const downBtn = row.querySelector('[data-action="form-step-down"]');
+  if(upBtn) upBtn.disabled = (i === 0);
+  if(downBtn) downBtn.disabled = (i === rows.length - 1);
+ });
+}
+function moveFormStep(row, dir){
+ if(!row) return;
+ const parent = row.parentElement;
+ if(dir === -1 && row.previousElementSibling){
+  parent.insertBefore(row, row.previousElementSibling);
+ } else if(dir === 1 && row.nextElementSibling){
+  parent.insertBefore(row.nextElementSibling, row);
+ }
+ reindexFormSteps();
 }
 function addFormStep(){
  if(document.querySelectorAll('.form-step').length>=100){toast('세부 단계는 최대 100개까지 등록할 수 있습니다.');return}
  $('#formSteps').insertAdjacentHTML('beforeend',stepInputHTML({id:uid(),title:'',due:''},document.querySelectorAll('.form-step').length));
- $('#formSteps').lastElementChild.querySelector('input').focus();
+ reindexFormSteps();
+ $('#formSteps').lastElementChild.querySelector('.step-title-input').focus();
 }
 function updateEditorType(type){
  if(editContext.id&&((editContext.kind==='event'&&type!=='event')||(editContext.kind!=='event'&&type==='event')))return;
@@ -1980,7 +2027,9 @@ async function action(el,e){
  case 'close-editor':$('#editor').close();break;
  case 'editor-type':updateEditorType(el.dataset.type);break;
  case 'form-add-step':addFormStep();break;
- case 'form-remove-step':el.closest('.form-step').remove();document.querySelectorAll('.stepidx').forEach((n,i)=>n.textContent=i+1);break;
+ case 'form-step-up':moveFormStep(el.closest('.form-step'), -1);break;
+ case 'form-step-down':moveFormStep(el.closest('.form-step'), 1);break;
+ case 'form-remove-step':el.closest('.form-step').remove();reindexFormSteps();break;
  case 'select-task':ui.selected={type:'task',id,date:d};renderPanel();renderCenter();break;
  case 'select-event':ui.selected={type:'event',id};renderPanel();break;
  case 'close-detail':ui.selected=null;renderPanel();renderCenter();break;
@@ -2058,6 +2107,50 @@ document.addEventListener('keydown',e=>{
  if(e.key.toLowerCase()==='n'&&!e.ctrlKey&&!e.metaKey&&!e.altKey){e.preventDefault();editorOpen()}
  if(e.key==='Escape'){ui.selected=null;renderPanel();closeMenu()}
 });
+
+// --- Step Reorder Drag & Drop ---
+let draggedStepRow = null;
+document.addEventListener('dragstart', e => {
+ const row = e.target.closest('#formSteps .form-step');
+ if(!row) return;
+ // 입력 필드 내 텍스트 선택 드래그와 충돌 방지
+ if(document.activeElement && (document.activeElement.tagName === 'INPUT' || document.activeElement.tagName === 'TEXTAREA') && !e.target.closest('.step-drag-handle')){
+  e.preventDefault();
+  return;
+ }
+ draggedStepRow = row;
+ row.classList.add('step-dragging');
+ e.dataTransfer.effectAllowed = 'move';
+ e.dataTransfer.setData('text/plain', row.dataset.stepid || 'step');
+});
+document.addEventListener('dragover', e => {
+ if(!draggedStepRow) return;
+ const row = e.target.closest('#formSteps .form-step');
+ if(!row || row === draggedStepRow) return;
+ e.preventDefault();
+ e.dataTransfer.dropEffect = 'move';
+ document.querySelectorAll('#formSteps .step-dragover').forEach(x => x.classList.remove('step-dragover'));
+ row.classList.add('step-dragover');
+});
+document.addEventListener('drop', e => {
+ if(!draggedStepRow) return;
+ const target = e.target.closest('#formSteps .form-step');
+ if(!target || target === draggedStepRow) return;
+ e.preventDefault();
+ const rect = target.getBoundingClientRect();
+ const after = (e.clientY - rect.top) > rect.height / 2;
+ const parent = target.parentElement;
+ if(after) parent.insertBefore(draggedStepRow, target.nextSibling);
+ else parent.insertBefore(draggedStepRow, target);
+ reindexFormSteps();
+});
+document.addEventListener('dragend', () => {
+ if(!draggedStepRow) return;
+ draggedStepRow.classList.remove('step-dragging');
+ draggedStepRow = null;
+ document.querySelectorAll('#formSteps .step-dragover').forEach(x => x.classList.remove('step-dragover'));
+});
+
 let dragPayload=null;
 document.addEventListener('dragstart',e=>{
  const el=e.target.closest('[data-drag-type]');if(!el)return;
