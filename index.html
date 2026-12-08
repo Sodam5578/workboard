@@ -563,6 +563,20 @@ dialog::backdrop{background:#07101b80}
 .time-picker-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
 .time-picker-row select:disabled{opacity:.45;cursor:not-allowed}
 
+
+/* Business Trip (출장) Styling */
+.calitem.trip,.week-item.trip{background:var(--amber-soft)!important;color:var(--amber)!important;border-color:#e9c98a66!important}
+.week-item.trip time{color:var(--amber)!important;opacity:.85}
+.mobile-day-dots i.trip-dot{background:var(--amber)}
+.calendar-legend .legend-trip{color:var(--amber)}
+.event-card-item.trip-card{border-left:3px solid var(--amber)}
+.event-card-item.trip-card:hover{border-color:var(--amber);box-shadow:0 4px 14px #9565191a}
+.event-time-badge.trip-badge{background:var(--amber-soft);color:var(--amber)}
+.agenda-event.trip-agenda .event-time{color:var(--amber);font-weight:700}
+.today-events-actions{display:inline-flex;align-items:center;gap:6px;flex-wrap:wrap}
+.today-events-head .add-trip-btn{font-size:.78125rem;color:var(--amber);background:var(--surface);border:1px solid #f0c47788;border-radius:7px;padding:4px 9px;cursor:pointer;display:inline-flex;align-items:center;gap:4px;font-weight:600;transition:.15s}
+.today-events-head .add-trip-btn:hover{background:var(--amber-soft);border-color:var(--amber)}
+
 </style>
 </head>
 <body>
@@ -1059,7 +1073,7 @@ function validateData(x){
  if(!t.occurrences||typeof t.occurrences!=='object'||Array.isArray(t.occurrences)||Object.keys(t.occurrences).length>30000)throw Error('반복 회차 데이터가 올바르지 않습니다.');
  for(const [d,s]of Object.entries(t.occurrences)){if(!validDate(d))throw Error('회차 날짜가 올바르지 않습니다.');checkState(s)}
  }
- for(const e of x.events){if(!str(e.id,100)||itemIds.has(e.id)||!str(e.title)||!e.title.trim()||!validDate(e.date)||!(e.time===''||validTime(e.time))||!Number.isInteger(e.duration)||e.duration<5||e.duration>1440||!str(e.notes,10000)||!ids.has(e.listId))throw Error('일정 데이터 형식이 올바르지 않습니다.');itemIds.add(e.id)}
+ for(const e of x.events){if(!str(e.id,100)||itemIds.has(e.id)||!str(e.title)||!e.title.trim()||!validDate(e.date)||!(e.endDate===undefined||e.endDate===''||(validDate(e.endDate)&&e.endDate>=e.date))||!(e.kind===undefined||['event','trip'].includes(e.kind))||!(e.location===undefined||str(e.location,200))||!(e.time===''||validTime(e.time))||!Number.isInteger(e.duration)||e.duration<5||e.duration>1440||!str(e.notes,10000)||!ids.has(e.listId))throw Error('일정 데이터 형식이 올바르지 않습니다.');itemIds.add(e.id)}
  return x;
 }
 let data;
@@ -1090,6 +1104,13 @@ function confirmAction(title,text,yes='확인'){
 function listOf(id){return data.lists.find(l=>l.id===id)||{name:'미분류',color:'#7b96ad'}}
 function taskOf(id){return data.tasks.find(t=>t.id===id)}
 function eventOf(id){return data.events.find(e=>e.id===id)}
+function isTrip(e){return !!(e&&e.kind==='trip')}
+function eventEndDate(e){return e&&e.endDate&&validDate(e.endDate)&&e.endDate>=e.date?e.endDate:e.date}
+function tripRangeLabel(e){
+ const end=eventEndDate(e),days=diffDays(e.date,end)+1;
+ return days<=1?`${fullDate(e.date)} (당일)`:`${fullDate(e.date)} ~ ${fullDate(end)} (${days}일간)`;
+}
+
 function defaultState(){return {status:'todo',completedAt:null,stepDone:{}}}
 function stateOf(t,d,create=false){
  if(!t.repeat)return t.state;
@@ -1293,26 +1314,29 @@ function statsHTML(){
 }
 
 function todayEventsSectionHTML(){
- const day=todayKey(),events=data.events.filter(e=>e.date===day).sort((a,b)=>(a.time||'').localeCompare(b.time||''));
+ const day=todayKey(),events=data.events.filter(e=>e.date<=day&&eventEndDate(e)>=day).sort((a,b)=>(isTrip(a)?0:1)-(isTrip(b)?0:1)||(a.time||'').localeCompare(b.time||''));
  if(events.length>0){
-  return `<section class="today-events-box" aria-label="오늘의 회의 및 행사 일정">
+  return `<section class="today-events-box" aria-label="오늘의 회의, 행사 및 출장 일정">
    <div class="today-events-head">
-    <strong>${ico('calendar')}오늘의 회의 · 행사 <span class="event-badge-count">${events.length}건</span></strong>
-    <button type="button" class="add-event-btn" data-action="new-event-today">${ico('plus','icon-sm')}일정 추가</button>
+    <strong>${ico('calendar')}오늘의 회의 · 행사 · 출장 <span class="event-badge-count">${events.length}건</span></strong>
+    <div class="today-events-actions">
+     <button type="button" class="add-trip-btn" data-action="new-trip-today">${ico('briefcase','icon-sm')}출장 추가</button>
+     <button type="button" class="add-event-btn" data-action="new-event-today">${ico('plus','icon-sm')}일정 추가</button>
+    </div>
    </div>
    <div class="today-events-grid">
     ${events.map(e=>{
-      const l=listOf(e.listId);
-      return `<div class="event-card-item" data-action="select-event" data-id="${h(e.id)}" tabindex="0" role="button" aria-label="${h(e.title)} 일정 상세">
-        <div class="event-time-badge">
-          <span>${e.time||'종일'}</span>
-          ${e.time?`<small>${e.duration}분</small>`:''}
+      const l=listOf(e.listId),trip=isTrip(e),end=eventEndDate(e),totalDays=diffDays(e.date,end)+1,dayIdx=diffDays(e.date,day)+1;
+      return `<div class="event-card-item ${trip?'trip-card':''}" data-action="select-event" data-id="${h(e.id)}" tabindex="0" role="button" aria-label="${h(e.title)} 상세">
+        <div class="event-time-badge ${trip?'trip-badge':''}">
+          <span>${trip?'출장':(e.time||'종일')}</span>
+          ${trip?`<small>${totalDays>1?`${dayIdx}/${totalDays}일차`:'당일'}</small>`:(e.time?`<small>${e.duration}분</small>`:'')}
         </div>
         <div class="event-info-col">
           <div class="event-info-title">${h(e.title)}</div>
           <div class="event-info-sub">
             <span class="category"><span class="dot" style="--dot:${l.color}"></span>${h(l.name)}</span>
-            ${e.notes?`<span class="event-notes-preview" title="${h(e.notes)}">${ico('info','icon-sm')}${h(e.notes)}</span>`:''}
+            ${trip&&e.location?`<span class="event-notes-preview" title="${h(e.location)}">📍 ${h(e.location)}</span>`:(e.notes?`<span class="event-notes-preview" title="${h(e.notes)}">${ico('info','icon-sm')}${h(e.notes)}</span>`:'')}
           </div>
         </div>
       </div>`;
@@ -1321,8 +1345,11 @@ function todayEventsSectionHTML(){
   </section>`;
  } else {
   return `<div class="today-events-bar">
-   <div class="bar-left">${ico('calendar')}<span style="font-size:0.875rem;color:var(--sub)">오늘 예정된 회의 · 행사가 없습니다.</span></div>
-   <button type="button" class="ghost" data-action="new-event-today" style="font-size:0.8125rem;color:var(--purple);padding:4px 8px;font-weight:600">${ico('plus','icon-sm')}회의 · 일정 추가</button>
+   <div class="bar-left">${ico('calendar')}<span style="font-size:0.875rem;color:var(--sub)">오늘 예정된 회의 · 행사 · 출장이 없습니다.</span></div>
+   <div class="today-events-actions">
+    <button type="button" class="ghost" data-action="new-trip-today" style="font-size:0.8125rem;color:var(--amber);padding:4px 8px;font-weight:600">${ico('briefcase','icon-sm')}출장 추가</button>
+    <button type="button" class="ghost" data-action="new-event-today" style="font-size:0.8125rem;color:var(--purple);padding:4px 8px;font-weight:600">${ico('plus','icon-sm')}회의 · 일정 추가</button>
+   </div>
   </div>`;
  }
 }
@@ -1639,25 +1666,38 @@ function calendarItems(from,to){
  for(const s of o.steps)if(s.due>=from&&s.due<=to&&(!s.done||ui.showDone))items.push({type:'step',id:t.id,date:s.due,title:s.title,time:'',occ:o,stepId:s.id,done:s.done,parent:o.t.title});
  }
  }
- for(const e of data.events)if(e.date>=from&&e.date<=to&&(ui.calendarList==='all'||e.listId===ui.calendarList)&&(!q||[e.title,e.notes,listOf(e.listId).name].join(' ').toLowerCase().includes(q)))items.push({...e,type:'event',done:false});
+ for(const e of data.events){
+  const start=e.date,end=eventEndDate(e);
+  if(end<from||start>to)continue;
+  if(ui.calendarList!=='all'&&e.listId!==ui.calendarList)continue;
+  if(q&&![e.title,e.location||'',e.notes,listOf(e.listId).name].join(' ').toLowerCase().includes(q))continue;
+  const trip=isTrip(e),totalDays=diffDays(start,end)+1;
+  const sDay=start<from?from:start,eDay=end>to?to:end;
+  for(let d=sDay;d<=eDay;d=addDays(d,1)){
+   items.push({...e,date:d,spanStart:start,spanEnd:end,dayIndex:diffDays(start,d)+1,totalDays,type:'event',isTrip:trip,done:false});
+  }
+ }
  return items.sort((a,b)=>a.date.localeCompare(b.date)||(a.time||'00:00').localeCompare(b.time||'00:00')||a.title.localeCompare(b.title,'ko'));
 }
 function calendarItemHTML(i,weekly=false){
+ const trip=!!i.isTrip;
  const attrs=i.type==='event'?`data-action="select-event" data-id="${h(i.id)}"`:`data-action="select-task" data-id="${h(i.id)}" data-date="${h(i.occ.date)}"`;
  const drag=i.type==='event'||!i.occ.t.repeat?`draggable="true" data-drag-type="${i.type}" data-drag-id="${h(i.id)}"${i.stepId?` data-drag-step="${h(i.stepId)}"`:''}`:'';
- const tip=(i.type==='step'?i.parent+' › ':'')+i.title+(i.occ?.t.repeat?' · '+repeatLabel(i.occ.t):'');
- return `<button class="${weekly?'week-item':'calitem'} ${i.type} ${i.done?'complete':''}" ${attrs} ${drag} title="${h(tip)}">${weekly?`<time>${timeLabel(i.time)}${i.type==='step'?' · 세부 단계':i.type==='event'?' · 일정':''}</time>${h(i.title)}`:`${ico(i.type==='event'?'calendar':i.type==='step'?'steps':i.done?'checkall':'checkall','icon-sm')}<span class="trunc">${i.time?h(i.time)+' ':''}${h(i.title)}</span>`}</button>`;
+ const dayTag=trip&&i.totalDays>1?` (${i.dayIndex}/${i.totalDays}일차)`:'';
+ const tip=(trip?'[출장] ':i.type==='step'?i.parent+' › ':'')+i.title+dayTag+(trip&&i.location?' · '+i.location:'')+(i.occ?.t.repeat?' · '+repeatLabel(i.occ.t):'');
+ const cls=trip?'event trip':i.type;
+ return `<button class="${weekly?'week-item':'calitem'} ${cls} ${i.done?'complete':''}" ${attrs} ${drag} title="${h(tip)}">${weekly?`<time>${trip?(i.totalDays>1?`출장 · ${i.dayIndex}/${i.totalDays}일차`:'출장 · 당일'):`${timeLabel(i.time)}${i.type==='step'?' · 세부 단계':i.type==='event'?' · 일정':''}`}</time>${h(i.title)}`:`${ico(trip?'briefcase':i.type==='event'?'calendar':i.type==='step'?'steps':'checkall','icon-sm')}<span class="trunc">${trip?(i.totalDays>1?`[${i.dayIndex}/${i.totalDays}] `:''):(i.time?h(i.time)+' ':'')}${h(i.title)}</span>`}</button>`;
 }
 function calendarHTML(){
  const [from,to]=calendarRange(),items=calendarItems(from,to),month=ui.calendarMode==='month'?ui.month:ui.week;
  let html=`<div class="calendar-toolbar"><h3>${+month.slice(0,4)}년 ${+month.slice(5,7)}월</h3><div class="calendar-tools"><select class="list-filter" id="calendarList" aria-label="캘린더 업무 분류"><option value="all">모든 분류</option>${data.lists.map(l=>`<option value="${h(l.id)}" ${ui.calendarList===l.id?'selected':''}>${h(l.name)}</option>`).join('')}</select><button class="secondary" data-action="cal-today">오늘</button><button class="iconbtn" data-action="cal-prev" aria-label="이전 기간">${ico('left')}</button><button class="iconbtn" data-action="cal-next" aria-label="다음 기간">${ico('chevron')}</button><div class="mode-switch"><button data-action="cal-mode" data-mode="month" class="${ui.calendarMode==='month'?'active':''}">월</button><button data-action="cal-mode" data-mode="week" class="${ui.calendarMode==='week'?'active':''}">주</button></div></div></div>
- <div class="toolbar"><div class="calendar-legend" style="margin:0"><span>${ico('checkall')}업무 마감</span><span>${ico('steps')}세부 단계</span><span class="legend-event">${ico('calendar')}회의 · 일정</span></div><div class="tool-right"><label><input type="checkbox" id="showDone" ${ui.showDone?'checked':''}>완료 표시</label><button class="ghost" data-action="export-ics" title="현재 월/주의 일정을 ICS로 저장">${ico('download','icon-sm')}일정 저장</button></div></div>`;
+ <div class="toolbar"><div class="calendar-legend" style="margin:0"><span>${ico('checkall')}업무 마감</span><span>${ico('steps')}세부 단계</span><span class="legend-event">${ico('calendar')}회의 · 일정</span><span class="legend-trip">${ico('briefcase')}출장</span></div><div class="tool-right"><label><input type="checkbox" id="showDone" ${ui.showDone?'checked':''}>완료 표시</label><button class="ghost" data-action="export-ics" title="현재 월/주의 일정을 ICS로 저장">${ico('download','icon-sm')}일정 저장</button></div></div>`;
  if(ui.search)html+=`<div class="search-summary">‘${h(ui.search)}’ 검색 중 <button class="ghost" data-action="clear-search">검색 해제</button></div>`;
  if(ui.calendarMode==='month'){
  html+='<div class="month-grid">'+WD.map((d,i)=>`<div class="weekday ${i===0?'sun':''}">${d}</div>`).join('');
  for(let n=0;n<42;n++){
  const d=addDays(from,n),dayItems=items.filter(i=>i.date===d);
- html+=`<div class="day-cell ${d.slice(0,7)!==ui.month.slice(0,7)?'out':''} ${d===todayKey()?'today':''} ${d===ui.day?'selected':''}" data-action="select-day" data-day="${d}" data-drop-date="${d}" tabindex="0" role="button" aria-label="${fullDate(d)} ${dayItems.length}개 일정"><div class="day-number">${+d.slice(8)}</div>${dayItems.length?`<div class="mobile-day-count">${dayItems.length}건</div><div class="mobile-day-dots" aria-hidden="true">${dayItems.some(i=>i.type==='task')?'<i></i>':''}${dayItems.some(i=>i.type==='step')?'<i class="step-dot"></i>':''}${dayItems.some(i=>i.type==='event')?'<i class="event-dot"></i>':''}</div>`:''}${dayItems.slice(0,3).map(i=>calendarItemHTML(i)).join('')}${dayItems.length>3?`<span class="cal-more">+${dayItems.length-3}개 더 보기</span>`:''}</div>`;
+ html+=`<div class="day-cell ${d.slice(0,7)!==ui.month.slice(0,7)?'out':''} ${d===todayKey()?'today':''} ${d===ui.day?'selected':''}" data-action="select-day" data-day="${d}" data-drop-date="${d}" tabindex="0" role="button" aria-label="${fullDate(d)} ${dayItems.length}개 일정"><div class="day-number">${+d.slice(8)}</div>${dayItems.length?`<div class="mobile-day-count">${dayItems.length}건</div><div class="mobile-day-dots" aria-hidden="true">${dayItems.some(i=>i.type==='task')?'<i></i>':''}${dayItems.some(i=>i.type==='step')?'<i class="step-dot"></i>':''}${dayItems.some(i=>i.type==='event'&&!i.isTrip)?'<i class="event-dot"></i>':''}${dayItems.some(i=>i.isTrip)?'<i class="trip-dot"></i>':''}</div>`:''}${dayItems.slice(0,3).map(i=>calendarItemHTML(i)).join('')}${dayItems.length>3?`<span class="cal-more">+${dayItems.length-3}개 더 보기</span>`:''}</div>`;
  }html+='</div>';
  }else{
  html+='<div class="week-board">';
@@ -1675,7 +1715,7 @@ function miniCalendarHTML(){
 function agendaHTML(){
  const items=calendarItems(ui.day,ui.day);
  return `<div class="day-heading"><h3>${shortDate(ui.day)} <small>${WD[dayOf(ui.day)]}요일</small></h3><button class="iconbtn" data-action="new-on-day" data-day="${ui.day}" aria-label="선택한 날짜에 업무 추가">${ico('plus')}</button></div>
- ${items.filter(i=>i.type==='event').map(e=>`<div class="agenda-event"><time class="event-time">${timeLabel(e.time)}</time><div class="event-info" data-action="select-event" data-id="${h(e.id)}" tabindex="0" role="button"><strong>${h(e.title)}</strong><small>${e.time?e.duration+'분 · ':''}${h(listOf(e.listId).name)}</small></div></div>`).join('')}
+ ${items.filter(i=>i.type==='event').map(e=>`<div class="agenda-event ${e.isTrip?'trip-agenda':''}"><time class="event-time">${e.isTrip?'출장':timeLabel(e.time)}</time><div class="event-info" data-action="select-event" data-id="${h(e.id)}" tabindex="0" role="button"><strong>${h(e.title)}</strong><small>${e.isTrip?`${e.totalDays>1?`${e.dayIndex}/${e.totalDays}일차 · `:'당일 · '}${e.location?h(e.location)+' · ':''}`:(e.time?e.duration+'분 · ':'')}${h(listOf(e.listId).name)}</small></div></div>`).join('')}
  ${items.filter(i=>i.type!=='event').map(i=>`<div class="agenda-task">${checkHTML(i.occ,i.stepId||'',true)}<div class="agenda-info ${i.done?'done':''}" data-action="select-task" data-id="${h(i.id)}" data-date="${h(i.occ.date)}" tabindex="0" role="button"><strong>${h(i.title)}</strong><small>${h(i.type==='step'?i.parent:listOf(i.occ.t.listId).name)}${i.type==='step'?' · 세부 단계':i.occ.t.repeat?' · 반복 업무':''}</small></div><time>${i.type==='step'?'':timeLabel(i.time)}</time></div>`).join('')}
  ${!items.length?'<div class="empty" style="padding:22px 10px;font-size:0.78125rem">등록된 일정이 없습니다.</div>':''}
  <div class="panel-tip"><strong>${ico('spark')}목록과 캘린더, 하나의 업무</strong>어느 화면에서 체크해도 완료 상태가 함께 바뀝니다. 단계별 업무를 클릭하면 다음 할 일과 진행률을 확인할 수 있습니다.</div>`;
@@ -1701,6 +1741,10 @@ function detailHTML(o){
  ${t.repeat?'<p class="helptext">수정은 미완료·향후 회차에 공통 적용됩니다. 완료 이력은 완료 당시 구성으로 보관합니다. 삭제하면 모든 회차가 함께 삭제됩니다.</p>':''}`;
 }
 function eventDetailHTML(e){
+ const trip=isTrip(e);
+ if(trip){
+  return `<div class="detail-top"><span class="detail-label">출장 일정</span><button class="iconbtn" data-action="close-detail" aria-label="닫기">${ico('x')}</button></div><div class="detail-category"><span class="dot" style="--dot:#d5a65c"></span>${h(listOf(e.listId).name)} · 출장</div><h3 class="detail-title">${h(e.title)}</h3><dl class="detail-dl"><dt>출장 기간</dt><dd>${tripRangeLabel(e)}</dd>${e.location?`<dt>출장지</dt><dd>${h(e.location)}</dd>`:''}</dl>${e.notes?`<div class="detail-notes notion-rendered">${renderNotionMarkdown(e.notes, e.id, 'event')}</div>`:''}<div class="panel-tip">출장 일정은 시작일부터 종료일까지 캘린더와 오늘 화면에 일 단위로 표시됩니다.</div><div class="detail-buttons"><button class="secondary" data-action="edit-event" data-id="${h(e.id)}">${ico('edit','icon-sm')}수정</button><button class="secondary danger-btn" data-action="delete-event" data-id="${h(e.id)}">${ico('trash','icon-sm')}삭제</button></div>`;
+ }
  return `<div class="detail-top"><span class="detail-label">회의 · 일정</span><button class="iconbtn" data-action="close-detail" aria-label="닫기">${ico('x')}</button></div><div class="detail-category"><span class="dot" style="--dot:#a48acb"></span>${h(listOf(e.listId).name)}</div><h3 class="detail-title">${h(e.title)}</h3><dl class="detail-dl"><dt>날짜</dt><dd>${fullDate(e.date)}</dd><dt>시간</dt><dd>${timeLabel(e.time)}${e.time?' · '+e.duration+'분':''}</dd></dl>${e.notes?`<div class="detail-notes notion-rendered">${renderNotionMarkdown(e.notes, e.id, 'event')}</div>`:''}<div class="panel-tip">회의·일정은 할 일과 구분되며 완료 체크 없이 캘린더에 표시됩니다.</div><div class="detail-buttons"><button class="secondary" data-action="edit-event" data-id="${h(e.id)}">${ico('edit','icon-sm')}수정</button><button class="secondary danger-btn" data-action="delete-event" data-id="${h(e.id)}">${ico('trash','icon-sm')}삭제</button></div>`;
 }
 function render(){
@@ -1743,26 +1787,30 @@ function syncTimeInput(){
 }
 
 function editorOpen(kind='task',id=null,date=null,newDate=null){
- const obj=id?(kind==='event'?eventOf(id):taskOf(id)):null;
+ const isEvKind=(kind==='event'||kind==='trip');
+ const obj=id?(isEvKind?eventOf(id):taskOf(id)):null;
  if(id&&!obj)return;
- const type=kind==='event'?'event':obj?.steps?.length?'steps':'task';
- editContext={kind,id,date,type,baseSnapshot:obj?JSON.stringify(obj):null};
+ const type=kind==='trip'?'trip':kind==='event'?(isTrip(obj)?'trip':'event'):obj?.steps?.length?'steps':'task';
+ editContext={kind:isEvKind?'event':'task',id,date,type,baseSnapshot:obj?JSON.stringify(obj):null};
  const lId=obj?.listId||(ui.mode==='calendar'&&ui.calendarList!=='all'?ui.calendarList:ui.nav.startsWith('list:')?ui.nav.slice(5):data.lists[0].id);
  const defaultDate=newDate!==null?newDate:ui.mode==='calendar'?ui.day:ui.nav==='inbox'?'':todayKey();
- const due=obj?(kind==='event'?obj.date:obj.due):defaultDate;
+ const due=obj?(isEvKind?obj.date:obj.due):defaultDate;
+ const endDate=obj&&isEvKind?eventEndDate(obj):(due||todayKey());
  const repeat=obj?.repeat;
- $('#editorTitle').textContent=id?(kind==='event'?'일정 수정':'업무 수정'):'새 업무';
- $('#saveButton').textContent=id?'변경사항 저장':'업무 저장';
+ $('#editorTitle').textContent=id?(type==='trip'?'출장 수정':isEvKind?'일정 수정':'업무 수정'):(type==='trip'?'새 출장':'새 업무');
+ $('#saveButton').textContent=id?'변경사항 저장':'저장';
  $('#editorBody').innerHTML=`
  <div class="form-error hidden" id="formError" role="alert"></div>
- <div class="type-tabs" aria-label="항목 유형">${[['task','단일 업무','checkall'],['steps','단계별 업무','steps'],['event','회의 · 일정','calendar']].map(([v,n,i])=>`<button type="button" data-action="editor-type" data-type="${v}" class="${v===type?'active':''}" ${id&&((kind==='event'&&v!=='event')||(kind!=='event'&&v==='event'))?'disabled style="opacity:.4;cursor:not-allowed"':''}>${ico(i,'icon-sm')}${n}</button>`).join('')}</div>
+ <div class="type-tabs" aria-label="항목 유형">${[['task','단일 업무','checkall'],['steps','단계별 업무','steps'],['event','회의 · 일정','calendar'],['trip','출장','briefcase']].map(([v,n,i])=>`<button type="button" data-action="editor-type" data-type="${v}" class="${v===type?'active':''}" ${id&&((isEvKind&&v!=='event'&&v!=='trip')||(!isEvKind&&(v==='event'||v==='trip')))?'disabled style="opacity:.4;cursor:not-allowed"':''}>${ico(i,'icon-sm')}${n}</button>`).join('')}</div>
  <div class="field"><label for="fTitle">제목 <span style="color:var(--muted)">*</span></label><input id="fTitle" maxlength="200" required value="${h(obj?.title||'')}" placeholder="어떤 일을 해야 하나요?" autocomplete="off"></div>
  <div class="formgrid">
  <div class="field"><label for="fList">업무 분류</label><select id="fList">${data.lists.map(l=>`<option value="${h(l.id)}" ${l.id===lId?'selected':''}>${h(l.name)}</option>`).join('')}</select></div>
  <div class="field" id="priorityField"><label for="fPriority">우선순위</label><select id="fPriority">${Object.entries(PRIORITY).map(([v,n])=>`<option value="${v}" ${(obj?.priority||'normal')===v?'selected':''}>${n}</option>`).join('')}</select></div>
  <div class="field hidden" id="durationField"><label for="fDuration">일정 시간</label><select id="fDuration">${(()=>{const ds=[10,20,30,40,50,60,90,120,180,240,480,1440];if(obj?.duration&&!ds.includes(obj.duration)){ds.push(obj.duration);ds.sort((a,b)=>a-b);}return ds.map(n=>`<option value="${n}" ${(obj?.duration||60)===n?'selected':''}>${n===1440?'24시간':n+'분'}</option>`).join('')})()}</select></div>
+ <div class="field hidden" id="locationField"><label for="fLocation">출장지 <span style="font-weight:400;color:var(--muted)">(선택)</span></label><input id="fLocation" maxlength="200" value="${h(obj?.location||'')}" placeholder="예: 대전 본원, 현장 사무소" autocomplete="off"></div>
  <div class="field"><label for="fDue" id="dueLabel">마감일</label><input id="fDue" type="date" min="2000-01-01" max="2100-12-31" value="${h(due||'')}"></div>
- <div class="field"><label for="fTimeHour">시간 <span style="font-weight:400;color:var(--muted)">(10분 단위 · 선택)</span></label>${timePickerHTML(obj?.time||'')}</div>
+ <div class="field hidden" id="endDateField"><label for="fEndDate">출장 종료일</label><input id="fEndDate" type="date" min="2000-01-01" max="2100-12-31" value="${h(endDate||'')}"></div>
+ <div class="field" id="timeField"><label for="fTimeHour">시간 <span style="font-weight:400;color:var(--muted)">(10분 단위 · 선택)</span></label>${timePickerHTML(obj?.time||'')}</div>
  </div>
  <label class="flagcheck" id="flagField"><input type="checkbox" id="fFlag" ${obj?.flagged?'checked':''}>${ico('flag','icon-sm')}중요한 업무로 표시</label>
  <div class="form-section" id="repeatSection"><div class="field"><label for="fRepeat">반복</label><select id="fRepeat"><option value="none" ${!repeat?'selected':''}>반복하지 않음</option><option value="daily" ${repeat?.freq==='daily'?'selected':''}>매일 / 일 단위</option><option value="weekly" ${repeat?.freq==='weekly'?'selected':''}>매주 / 주 단위</option><option value="monthly" ${repeat?.freq==='monthly'?'selected':''}>매월 / 월 단위</option></select></div>
@@ -1814,20 +1862,27 @@ function addFormStep(){
  $('#formSteps').lastElementChild.querySelector('.step-title-input').focus();
 }
 function updateEditorType(type){
- if(editContext.id&&((editContext.kind==='event'&&type!=='event')||(editContext.kind!=='event'&&type==='event')))return;
+ const isEv=(type==='event'||type==='trip');
+ if(editContext.id&&((editContext.kind==='event'&&!isEv)||(editContext.kind!=='event'&&isEv)))return;
  editContext.type=type;
  document.querySelectorAll('[data-action="editor-type"]').forEach(el=>el.classList.toggle('active',el.dataset.type===type));
  $('#stepsSection').classList.toggle('hidden',type!=='steps');
- $('#repeatSection').classList.toggle('hidden',type==='event');
- $('#priorityField').classList.toggle('hidden',type==='event');
+ $('#repeatSection').classList.toggle('hidden',isEv);
+ $('#priorityField').classList.toggle('hidden',isEv);
  $('#durationField').classList.toggle('hidden',type!=='event');
- $('#flagField').classList.toggle('hidden',type==='event');
- $('#fDue').required=type==='event'||$('#fRepeat').value!=='none';
- $('#dueLabel').textContent=type==='event'?'일정 날짜':$('#fRepeat').value!=='none'?'첫 실행일 / 반복 기준일':type==='steps'?'업무 최종 마감일':'마감일';
+ $('#locationField').classList.toggle('hidden',type!=='trip');
+ $('#endDateField').classList.toggle('hidden',type!=='trip');
+ $('#timeField').classList.toggle('hidden',type==='trip');
+ $('#flagField').classList.toggle('hidden',isEv);
+ $('#fDue').required=isEv||$('#fRepeat').value!=='none';
+ if($('#fEndDate')){$('#fEndDate').required=(type==='trip');$('#fEndDate').disabled=(type!=='trip');}
+ $('#dueLabel').textContent=type==='trip'?'출장 시작일':type==='event'?'일정 날짜':$('#fRepeat').value!=='none'?'첫 실행일 / 반복 기준일':type==='steps'?'업무 최종 마감일':'마감일';
+ if($('#fTitle'))$('#fTitle').placeholder=type==='trip'?'출장 목적 또는 제목 (예: 현장 점검 출장)':type==='event'?'회의·행사 제목':'어떤 일을 해야 하나요?';
+ if(type==='trip'&&$('#fDue').value&&(!$('#fEndDate').value||$('#fEndDate').value<$('#fDue').value))$('#fEndDate').value=$('#fDue').value;
  if(type==='steps'&&!$('#formSteps').children.length)addFormStep();
  document.querySelectorAll('#stepsSection input').forEach(el=>el.disabled=type!=='steps');
- $('#fInterval').disabled=type==='event'||$('#fRepeat').value==='none';
- $('#fUntil').disabled=type==='event'||$('#fRepeat').value==='none';
+ $('#fInterval').disabled=isEv||$('#fRepeat').value==='none';
+ $('#fUntil').disabled=isEv||$('#fRepeat').value==='none';
 }
 function updateRepeatFields(){
  const r=$('#fRepeat').value;
@@ -1871,10 +1926,19 @@ if(!editContext)return;
  const old=editContext.id?(editContext.kind==='event'?eventOf(editContext.id):taskOf(editContext.id)):null;
  if(editContext.id&&!old)return formError('이 항목이 다른 창에서 삭제되었습니다. 창을 닫고 다시 확인해 주세요.');
  if(editContext.id&&old&&JSON.stringify(old)!==editContext.baseSnapshot)return formError('편집 중 다른 창에서 이 항목이 변경되었습니다. 현재 입력을 별도로 보관한 뒤 창을 닫고 다시 열어 주세요. 기존 변경사항을 보호하기 위해 저장하지 않았습니다.');
- if(type==='event'){
- if(!due)return formError('일정 날짜를 선택해 주세요.');
- const event={id:old?.id||uid(),title,date:due,time,duration:+$('#fDuration').value,notes,listId};
- $('#editor').close();mutate(()=>{if(old)data.events=data.events.map(x=>x.id===event.id?event:x);else data.events.push(event);ui.day=due;ui.miniMonth=monthFirst(due);ui.selected={type:'event',id:event.id}},old?'일정이 수정되었습니다.':'일정이 추가되었습니다.');
+ if(type==='event'||type==='trip'){
+ if(!due)return formError(type==='trip'?'출장 시작일을 선택해 주세요.':'일정 날짜를 선택해 주세요.');
+ let event;
+ if(type==='trip'){
+  const endDate=$('#fEndDate').value||due;
+  if(!validDate(endDate))return formError('출장 종료일을 올바르게 입력해 주세요.');
+  if(endDate<due)return formError('출장 종료일은 시작일과 같거나 이후여야 합니다.');
+  const location=$('#fLocation').value.trim();
+  event={id:old?.id||uid(),kind:'trip',title,date:due,endDate,time:'',duration:1440,location,notes,listId};
+ } else {
+  event={id:old?.id||uid(),kind:'event',title,date:due,time,duration:+$('#fDuration').value,notes,listId};
+ }
+ $('#editor').close();mutate(()=>{if(old)data.events=data.events.map(x=>x.id===event.id?event:x);else data.events.push(event);ui.day=due;ui.miniMonth=monthFirst(due);ui.selected={type:'event',id:event.id}},type==='trip'?(old?'출장 일정이 수정되었습니다.':'출장 일정이 추가되었습니다.'):(old?'일정이 수정되었습니다.':'일정이 추가되었습니다.'));
  return;
  }
  const steps=type==='steps'?readFormSteps():[];
@@ -1977,15 +2041,19 @@ function exportICS(){
  if(ui.mode==='calendar'&&ui.calendarMode==='week'){from=ui.week;to=addDays(from,6)}else{from=ui.mode==='calendar'?ui.month:monthFirst(ui.day);to=monthLast(from)}
  const items=calendarItems(from,to),stamp=new Date().toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
  const lines=['BEGIN:VCALENDAR','VERSION:2.0','PRODID:-//Worknote//Task Calendar Prototype//KO','CALSCALE:GREGORIAN','METHOD:PUBLISH','X-WR-CALNAME:업무노트'];
+ const exportedTrips=new Set();
  for(const i of items){
- const id=`${i.id}-${i.date}-${i.stepId||i.type}@worknote.local`;
+ if(i.isTrip){if(exportedTrips.has(i.id))continue;exportedTrips.add(i.id);}
+ const id=`${i.id}-${i.isTrip?i.spanStart:i.date}-${i.stepId||i.type}@worknote.local`;
  lines.push('BEGIN:VEVENT','UID:'+id,'DTSTAMP:'+stamp);
- if(i.time){
+ if(i.isTrip){
+ lines.push('DTSTART;VALUE=DATE:'+i.spanStart.replaceAll('-',''),'DTEND;VALUE=DATE:'+addDays(i.spanEnd,1).replaceAll('-',''));
+ }else if(i.time){
  const start=new Date(i.date+'T'+i.time+':00+09:00'),end=new Date(start.getTime()+(i.type==='event'?i.duration:15)*60000);
  const fmt=d=>d.toISOString().replace(/[-:]/g,'').replace(/\.\d{3}Z$/,'Z');
  lines.push('DTSTART:'+fmt(start),'DTEND:'+fmt(end));
  }else lines.push('DTSTART;VALUE=DATE:'+i.date.replaceAll('-',''),'DTEND;VALUE=DATE:'+addDays(i.date,1).replaceAll('-',''));
- const title=(i.type==='event'?'':i.type==='step'?'[단계] ':'[할 일] ')+i.title;
+ const title=(i.isTrip?'[출장] ':i.type==='event'?'':i.type==='step'?'[단계] ':'[할 일] ')+i.title;
  lines.push('SUMMARY:'+icsEscape(title),'DESCRIPTION:'+icsEscape((i.parent?i.parent+'\n':'')+(i.type==='event'?i.notes:i.occ.t.notes)+'\n업무노트에서 내보낸 일정 사본입니다. 완료 상태는 동기화되지 않습니다.'),'TRANSP:TRANSPARENT','END:VEVENT');
  }
  lines.push('END:VCALENDAR');download(lines.map(foldICS).join('\r\n')+'\r\n',`업무노트_일정_${from}_${to}.ics`,'text/calendar;charset=utf-8');
@@ -2028,6 +2096,7 @@ async function action(el,e){
  const a=el.dataset.action,id=el.dataset.id,d=el.dataset.date;
  switch(a){
  case 'new-event-today': editorOpen('event', null, null, todayKey()); break;
+ case 'new-trip-today': editorOpen('trip', null, null, todayKey()); break;
  case 'new-note': noteEditorOpen(); break;
  case 'edit-note': noteEditorOpen(id); break;
  case 'select-note': activeNoteId = id; renderCenter(); break;
@@ -2122,6 +2191,7 @@ document.addEventListener('change',e=>{
  if(el.id==='sortSelect'){ui.sort=el.value;renderCenter()}
  if(el.id==='calendarList'){ui.calendarList=el.value;renderCenter();renderPanel()}
  if(el.id==='fTimeHour'||el.id==='fTimeMin')syncTimeInput();
+ if(el.id==='fDue'&&editContext?.type==='trip'&&$('#fEndDate')&&(!$('#fEndDate').value||$('#fEndDate').value<el.value))$('#fEndDate').value=el.value;
  if(el.id==='fRepeat')updateRepeatFields();
  if(el.id==='detailStatus'){const t=taskOf(el.dataset.id);mutate(()=>{stateOf(t,el.dataset.date,true).status=el.value},'진행 상태를 변경했습니다.')}
  if(el.id==='importFile')importJSON(el.files[0]);
@@ -2204,7 +2274,7 @@ document.addEventListener('drop',e=>{
  e.preventDefault();const d=cell.dataset.dropDate,payload=dragPayload;dragPayload=null;
  if(!validDate(d))return;
  if(payload.type==='event'){
- const ev=eventOf(payload.id);if(ev)mutate(()=>{ev.date=d;ui.day=d;ui.selected=null},'일정을 이동했습니다.');return;
+ const ev=eventOf(payload.id);if(ev)mutate(()=>{const delta=diffDays(ev.date,d);ev.date=d;if(ev.endDate)ev.endDate=addDays(ev.endDate,delta);ui.day=d;ui.selected=null},isTrip(ev)?'출장 일정을 이동했습니다.':'일정을 이동했습니다.');return;
  }
  const t=taskOf(payload.id);if(!t||t.repeat)return;
  mutate(()=>{
@@ -2307,8 +2377,8 @@ function widgetCenterHTML(){
  for(const [name,arr]of groups)html+=`<section class="task-section"><h3 class="group-header ${name==='기한이 지난 업무'?'overdue':''}"><span>${h(name)}<span class="group-count">${arr.length}</span></span></h3>${arr.map(taskCard).join('')}</section>`;
  if(!items.length)html+=`<div class="empty">${ico('checkall')}<strong>남은 업무가 없습니다.</strong>새 업무를 추가하거나 전체 화면을 확인하세요.</div>`;
  if(items.length>ui.limit)html+=`<button class="secondary" data-action="load-more">더 보기 (${ui.limit}/${items.length})</button>`;
- const events=data.events.filter(e=>e.date===today).sort((a,b)=>a.time.localeCompare(b.time));
- if(filter==='today'&&events.length)html+=`<section class="mini-events"><h3>오늘 회의 · 일정</h3>${events.map(e=>`<div class="agenda-event"><time class="event-time">${timeLabel(e.time)}</time><div class="event-info" data-action="select-event" data-id="${h(e.id)}" tabindex="0" role="button"><strong>${h(e.title)}</strong><small>${h(listOf(e.listId).name)}</small></div></div>`).join('')}</section>`;
+ const events=data.events.filter(e=>e.date<=today&&eventEndDate(e)>=today).sort((a,b)=>(isTrip(a)?0:1)-(isTrip(b)?0:1)||(a.time||'').localeCompare(b.time||''));
+ if(filter==='today'&&events.length)html+=`<section class="mini-events"><h3>오늘 회의 · 일정 · 출장</h3>${events.map(e=>`<div class="agenda-event ${isTrip(e)?'trip-agenda':''}"><time class="event-time">${isTrip(e)?'출장':timeLabel(e.time)}</time><div class="event-info" data-action="select-event" data-id="${h(e.id)}" tabindex="0" role="button"><strong>${h(e.title)}</strong><small>${isTrip(e)&&e.location?h(e.location)+' · ':''}${h(listOf(e.listId).name)}</small></div></div>`).join('')}</section>`;
  html+=`<p class="widget-notice">${data.demo?'예시 자료 · ':''}현재 브라우저에 저장됩니다. 기기 간 동기화는 미연결 상태입니다.<br>항상 위 고정: PowerToys 허용 환경에서 Win + Ctrl + T</p>`;
  return html;
 }
