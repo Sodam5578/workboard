@@ -558,6 +558,11 @@ dialog::backdrop{background:#07101b80}
  .form-step .step-date-input{grid-column:2 / span 2;grid-row:2}
 }
 
+
+/* 10-minute step Time Picker */
+.time-picker-row{display:grid;grid-template-columns:1fr 1fr;gap:6px}
+.time-picker-row select:disabled{opacity:.45;cursor:not-allowed}
+
 </style>
 </head>
 <body>
@@ -1704,6 +1709,39 @@ function render(){
  document.querySelectorAll('[data-icon]').forEach(el=>el.innerHTML=ico(el.dataset.icon));
 }
 
+
+function timePickerHTML(val=''){
+ const parts = validTime(val) ? val.split(':') : ['', ''];
+ const hh = parts[0], mm = parts[1];
+ const hours = ['<option value="">시간 없음</option>'];
+ for(let i=0;i<24;i++){
+  const v = String(i).padStart(2,'0');
+  const ap = i<12 ? `오전 ${i===0?12:i}시` : `오후 ${i===12?12:i-12}시`;
+  hours.push(`<option value="${v}" ${hh===v?'selected':''}>${v}시 (${ap})</option>`);
+ }
+ const mins = ['00','10','20','30','40','50'];
+ if(mm && !mins.includes(mm)) mins.push(mm), mins.sort();
+ const minOpts = mins.map(m=>`<option value="${m}" ${(mm||'00')===m?'selected':''}>${m}분</option>`).join('');
+ return `<div class="time-picker-row">
+  <select id="fTimeHour" aria-label="시간(시)">${hours.join('')}</select>
+  <select id="fTimeMin" aria-label="시간(분)" ${!hh?'disabled':''}>${minOpts}</select>
+ </div>
+ <input id="fTime" type="hidden" value="${h(validTime(val)?val:'')}">`;
+}
+function syncTimeInput(){
+ const hh = $('#fTimeHour')?.value || '';
+ const minEl = $('#fTimeMin');
+ const timeEl = $('#fTime');
+ if(!minEl || !timeEl) return;
+ if(!hh){
+  minEl.disabled = true;
+  timeEl.value = '';
+ } else {
+  minEl.disabled = false;
+  timeEl.value = `${hh}:${minEl.value || '00'}`;
+ }
+}
+
 function editorOpen(kind='task',id=null,date=null,newDate=null){
  const obj=id?(kind==='event'?eventOf(id):taskOf(id)):null;
  if(id&&!obj)return;
@@ -1722,9 +1760,9 @@ function editorOpen(kind='task',id=null,date=null,newDate=null){
  <div class="formgrid">
  <div class="field"><label for="fList">업무 분류</label><select id="fList">${data.lists.map(l=>`<option value="${h(l.id)}" ${l.id===lId?'selected':''}>${h(l.name)}</option>`).join('')}</select></div>
  <div class="field" id="priorityField"><label for="fPriority">우선순위</label><select id="fPriority">${Object.entries(PRIORITY).map(([v,n])=>`<option value="${v}" ${(obj?.priority||'normal')===v?'selected':''}>${n}</option>`).join('')}</select></div>
- <div class="field hidden" id="durationField"><label for="fDuration">일정 시간</label><select id="fDuration">${[15,30,60,90,120,180,240,480,1440].map(n=>`<option value="${n}" ${(obj?.duration||60)===n?'selected':''}>${n===1440?'24시간':n+'분'}</option>`).join('')}</select></div>
+ <div class="field hidden" id="durationField"><label for="fDuration">일정 시간</label><select id="fDuration">${(()=>{const ds=[10,20,30,40,50,60,90,120,180,240,480,1440];if(obj?.duration&&!ds.includes(obj.duration)){ds.push(obj.duration);ds.sort((a,b)=>a-b);}return ds.map(n=>`<option value="${n}" ${(obj?.duration||60)===n?'selected':''}>${n===1440?'24시간':n+'분'}</option>`).join('')})()}</select></div>
  <div class="field"><label for="fDue" id="dueLabel">마감일</label><input id="fDue" type="date" min="2000-01-01" max="2100-12-31" value="${h(due||'')}"></div>
- <div class="field"><label for="fTime">시간 <span style="font-weight:400;color:var(--muted)">(선택)</span></label><input id="fTime" type="time" value="${h(obj?.time||'')}"></div>
+ <div class="field"><label for="fTimeHour">시간 <span style="font-weight:400;color:var(--muted)">(10분 단위 · 선택)</span></label>${timePickerHTML(obj?.time||'')}</div>
  </div>
  <label class="flagcheck" id="flagField"><input type="checkbox" id="fFlag" ${obj?.flagged?'checked':''}>${ico('flag','icon-sm')}중요한 업무로 표시</label>
  <div class="form-section" id="repeatSection"><div class="field"><label for="fRepeat">반복</label><select id="fRepeat"><option value="none" ${!repeat?'selected':''}>반복하지 않음</option><option value="daily" ${repeat?.freq==='daily'?'selected':''}>매일 / 일 단위</option><option value="weekly" ${repeat?.freq==='weekly'?'selected':''}>매주 / 주 단위</option><option value="monthly" ${repeat?.freq==='monthly'?'selected':''}>매월 / 월 단위</option></select></div>
@@ -2083,6 +2121,7 @@ document.addEventListener('change',e=>{
  if(el.id==='showDone'){ui.showDone=el.checked;renderCenter();renderPanel()}
  if(el.id==='sortSelect'){ui.sort=el.value;renderCenter()}
  if(el.id==='calendarList'){ui.calendarList=el.value;renderCenter();renderPanel()}
+ if(el.id==='fTimeHour'||el.id==='fTimeMin')syncTimeInput();
  if(el.id==='fRepeat')updateRepeatFields();
  if(el.id==='detailStatus'){const t=taskOf(el.dataset.id);mutate(()=>{stateOf(t,el.dataset.date,true).status=el.value},'진행 상태를 변경했습니다.')}
  if(el.id==='importFile')importJSON(el.files[0]);
